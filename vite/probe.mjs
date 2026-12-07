@@ -11,6 +11,11 @@ const manifestShare = remoteManifest.shared.find(item => item.name === 'repro-sh
 assert.equal(manifestShare?.version, '2.0.0');
 const sharePaths = new Set(manifestShare.assets.js.async.map(p => '/' + p));
 assert.equal(sharePaths.size, 1, 'The fixture should have exactly one remote share chunk');
+const hostManifest = JSON.parse(await fs.readFile(fromHere('host/dist/mf-manifest.json'), 'utf8'));
+const hostShare = hostManifest.shared.find(item => item.name === 'repro-shared');
+assert.equal(hostShare?.version, '1.0.0');
+const hostSharePaths = new Set(hostShare.assets.js.async.map(p => '/' + p));
+assert.equal(hostSharePaths.size, 1, 'The fixture should have exactly one local share chunk');
 
 let failure, requests = [];
 const servers = [];
@@ -25,7 +30,8 @@ try {
       if (!resolved.startsWith(dir)) return res.writeHead(400, headers).end();
       if (pathname === '/favicon.ico') return res.writeHead(204, headers).end();
       const outage = app === 'remote' && (failure === 'entry' && pathname === '/remoteEntry.js'
-        || failure === 'share' && sharePaths.has(pathname));
+        || (failure === 'share' || failure === 'both-shares') && sharePaths.has(pathname))
+        || app === 'host' && failure === 'both-shares' && hostSharePaths.has(pathname);
       const body = outage ? null : await fs.readFile(resolved).catch(() => null);
       const status = outage ? 503 : body === null ? 404 : 200;
       requests.push({app, path: pathname, status});
@@ -43,32 +49,51 @@ try {
   try {
     console.log(JSON.stringify({chromium: browser.version(), vite: '8.2.4',
       plugin: remoteManifest.metaData.pluginVersion, case: process.env.REPRO_CASE || 'npm-release'}));
-    for (failure of ['none', 'entry', 'share']) {
+    for (failure of ['none', 'entry', 'share', 'both-shares']) {
       requests = [];
       const page = await browser.newPage({viewport: {width: 1280, height: 720}});
       const logs = [];
       page.on('console', m => logs.push([m.type(), m.text()]));
       page.on('pageerror', e => logs.push(['pageerror', e.message]));
-      await page.goto('http://127.0.0.1:4173/');
-      await page.locator('#app').filter({hasText: /-v/}).waitFor({timeout: 7000});
+      if (failure === 'both-shares') {
+        await Promise.all([
+          page.waitForEvent('pageerror', {
+            predicate: error => [...hostSharePaths].some(p => error.message.includes(':4173' + p)),
+            timeout: 7000,
+          }),
+          page.goto('http://127.0.0.1:4173/'),
+        ]);
+      } else {
+        await page.goto('http://127.0.0.1:4173/');
+      }
+      if (failure !== 'both-shares') {
+        await page.locator('#app').filter({hasText: /-v/}).waitFor({timeout: 7000});
+      }
       const text = await page.locator('#app').textContent();
       const remote = requests.filter(r => r.app === 'remote');
       const status = (check, code) => remote.some(r => check(r.path) && r.status === code);
       const bridge = logs.filter(([, msg]) => msg.includes('Failed to bridge external shared module "repro-shared"')
-        || msg.includes('Shared "repro-shared": provider from'));
+        || msg.includes('Shared "repro-shared": provider from')
+        || msg.includes('Shared "repro-shared": runtime share load failed; using the local fallback.'));
       const other = logs.filter(row => !bridge.includes(row));
-      console.log(JSON.stringify({failure, text, bridge, other, remote}));
-      assert.equal(text, failure === 'none' ? 'remote-v2.0.0' : 'host-v1.0.0');
+      const hostFallbackRequests = requests.filter(r => r.app === 'host' && hostSharePaths.has(r.path));
+      console.log(JSON.stringify({failure, text, bridge, other, remote, hostFallbackRequests}));
+      if (failure === 'both-shares') assert.ok(!text?.includes('-v'), 'Failed local fallback must not render');
+      else assert.equal(text, failure === 'none' ? 'remote-v2.0.0' : 'host-v1.0.0');
       assert.ok(status(p => p === '/mf-manifest.json', 200));
       assert.ok(status(p => p === '/remoteEntry.js', failure === 'entry' ? 503 : 200));
-      if (failure === 'share') {
+      if (failure === 'both-shares') {
+        assert.ok(status(p => sharePaths.has(p), 503));
+        assert.ok(hostFallbackRequests.some(r => r.status === 503));
+        assert.deepEqual(bridge.map(([level]) => level), ['error']);
+      } else if (failure === 'share') {
         assert.ok(status(p => sharePaths.has(p), 503));
         assert.deepEqual(bridge.map(([level]) => level), [process.env.EXPECT_BRIDGE || 'error']);
       } else {
         assert.equal(bridge.length, 0);
         if (failure === 'none') assert.ok(status(p => sharePaths.has(p), 200));
       }
-      if (process.env.PROOF_DIR) {
+      if (process.env.PROOF_DIR && failure !== 'both-shares') {
         const {PROOF_DIR, REPRO_CASE = 'npm-release'} = process.env;
         await fs.mkdir(PROOF_DIR, {recursive: true});
         await page.evaluate(({scenario, variant, statuses, bridge, other}) => {

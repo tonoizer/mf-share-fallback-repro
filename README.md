@@ -1,24 +1,25 @@
 # Module Federation: remote share fails, host fallback and diagnostics
 
-Browser evidence for [Module Federation Vite PR #1618](https://github.com/module-federation/vite/pull/1618). Both fixtures build actual host and remote apps. Two literal HTTP 503 scenarios isolate the remote container entry from its selected shared-provider chunk.
+Browser evidence for [Module Federation Vite PR #1618](https://github.com/module-federation/vite/pull/1618). Both fixtures build actual host and remote apps. HTTP 503 cases isolate failure of the container entry, the remote shared chunk, and both remote and local shared chunks.
 
-**End-to-end result:** This reproduces the Vite error while the host renders with its local share. The current PR does **not** change that outcome in this fixture. The Enhanced Rspack control does not show the same behavior. The [separate Warning regression test](#warning-regression-test-controlled-browser-fixture) shows the PR's warning when the host-owned fallback is already cached and stays unchanged.
+**End-to-end result:** Vite 1.25.3 and the initial PR revision emit a bridge error even when the host renders with its local share. Updated PR revision `c41b5f6` emits a **bridge warning** after that fallback succeeds. If the local chunk also fails, it still emits a **bridge error** and the host does not render. The [separate controlled browser fixture](#warning-regression-test-controlled-browser-fixture) tests an already cached fallback.
 
-| Case | Remote HTTP status | Vite release, upstream base and PR | Enhanced Rspack |
-| --- | --- | --- | --- |
-| Healthy | Manifest 200, entry 200, shared chunk 200 | Renders remote 2.0.0, no bridge error | Renders remote 2.0.0 |
-| Entry unavailable | Manifest 200, entry 503 | Renders host 1.0.0; no application bridge error | Renders host 1.0.0; no application bridge error |
-| Shared chunk unavailable | Manifest 200, entry 200, shared chunk 503 | Renders host 1.0.0; **application bridge error stays at error level**, also on PR head | Host bootstrap rejects; no render; no Vite bridge diagnostic |
+| Case | HTTP fault | Vite release / initial PR | Updated Vite PR | Enhanced Rspack |
+| --- | --- | --- | --- | --- |
+| Healthy | Manifest 200, entry 200, shared chunk 200 | Renders remote 2.0.0, no bridge error | Same | Renders remote 2.0.0 |
+| Entry unavailable | Manifest 200, entry 503 | Renders host 1.0.0; no application bridge error | Same | Renders host 1.0.0; no application bridge error |
+| Shared chunk unavailable | Manifest 200, entry 200, shared chunk 503 | Renders host 1.0.0; **application bridge error** | Renders host 1.0.0; **bridge warning** | Host bootstrap rejects; no render; no Vite bridge diagnostic |
+| Both shared chunks unavailable | Remote and local shared chunks both return 503 | No render; bridge error | No render; bridge error | Not tested |
 
-Browser network errors are counted separately from application diagnostics. Vite also reports the underlying remote initialization error and a rejected dynamic import in the shared-chunk case. The finding is not that all errors are false, or that the remote works. It is that the **local host renders** while Vite emits a second, bridge-specific error. The PR only downgrades rejections if its stricter existing-local-cache guard is satisfied. This observation does not establish which guard predicate failed.
+Browser network errors are counted separately from application diagnostics. Vite also reports the underlying remote initialization error and a rejected dynamic import in the shared-chunk case. The finding is not that all errors are false, or that the remote works. On the original version the **local host renders** while Vite emits a second, bridge-specific error. The initial PR only handled an existing cache entry. In the reproduced rejection, runtime initialization failed before selecting a provider and before the host had seeded its local share. The update delays only the bridge diagnostic on the deferred path; it does not change provider selection or hide the runtime or HTTP error.
 
 ## Proof
 
 - [Live browser recording](live-devtools.mp4): continuous capture of Chrome DevTools connected to the running Chromium page. The real host is on the left and the native Console on the right. **00:00–00:13.9: Vite reproduction. 00:13.9–00:25.8: Rspack comparison.** The header identifies the fixture without covering or altering the browser recording.
-- Vite: [npm release evidence](evidence/vite-npm-release.ndjson), [exact upstream base](evidence/vite-upstream-base-9e5c576.ndjson), [exact PR head](evidence/vite-upstream-pr-873d95c.ndjson), [native Console screenshot](proof/vite-console.png).
+- Vite: [verified end-to-end fix at c41b5f6](evidence/vite-end-to-end-fix-c41b5f6.ndjson), [npm release evidence](evidence/vite-npm-release.ndjson), [exact upstream base](evidence/vite-upstream-base-9e5c576.ndjson), [initial PR head](evidence/vite-upstream-pr-873d95c.ndjson), [native Console screenshot](proof/vite-console.png).
 - Enhanced Rspack: [production evidence](rspack/evidence.json), [development evidence](rspack/evidence-development.json), [native Console screenshot](proof/rspack-console.png).
 
-Tested with Chromium 158.0.8127.0. Vite 8.2.4, plugin 1.25.3 and runtime-core 2.9.6. Source base `9e5c5765ba1f65d07453086988e807f86c85ca19`; PR head `873d95cc87aa7d711e66dea7aaf4d428c41ebbe1`. The control used Rspack 2.1.7 with `@module-federation/enhanced/rspack` 2.9.6, not built-in Rspack federation or Rsbuild. Future versions and differently configured hosts may behave differently.
+Tested with Chromium 158.0.8127.0. Vite 8.2.4, plugin 1.25.3 and runtime-core 2.9.6. Source base `9e5c5765ba1f65d07453086988e807f86c85ca19`; initial PR head `873d95cc87aa7d711e66dea7aaf4d428c41ebbe1`; verified fix `c41b5f654358d50c8d74f332e2a2e9d904ab1496`. The control used Rspack 2.1.7 with `@module-federation/enhanced/rspack` 2.9.6, not built-in Rspack federation or Rsbuild. Future versions and differently configured hosts may behave differently.
 
 ## Run locally
 
@@ -31,7 +32,7 @@ npx playwright install chromium --only-shell
 npm run verify
 ```
 
-By default Vite tests the released package. To compare source, build the chosen upstream checkout (`pnpm install --frozen-lockfile`, then `pnpm exec tsdown --no-dts`), and run the same fixture with `MF_VITE_PLUGIN=/absolute/path/to/checkout/lib/index.js REPRO_CASE=label node verify.mjs`. Set `PROOF_DIR=proof` to save screenshots. The current assertion expects the captured bridge log to be `error`; for a candidate fix rerun with `EXPECT_BRIDGE=warning` (Playwright's level for `console.warn`). All checks require actual HTTP requests and actual rendered output, not merely log text.
+By default Vite tests the released package. To compare source, build the chosen upstream checkout (`pnpm install --frozen-lockfile`, then `pnpm exec tsdown --no-dts`), and run the same fixture with `MF_VITE_PLUGIN=/absolute/path/to/checkout/lib/index.js REPRO_CASE=label node verify.mjs`. Set `PROOF_DIR=proof` to save screenshots. The current assertion expects the captured bridge log to be `error`; for the updated PR checkout at `c41b5f6` rerun with `EXPECT_BRIDGE=warning` (Playwright's level for `console.warn`). The both-chunks-fail control always expects a bridge error and no render. All checks require actual HTTP requests and actual rendered output, not merely log text.
 
 
 ### Open the live fixtures with DevTools
@@ -43,7 +44,7 @@ By default Vite tests the released package. To compare source, build the chosen 
 
 This is **not another end-to-end host repro**. It runs the bridge and pinned loader generated by the selected Vite plugin in Chromium. The harness explicitly supplies provider selection and cache state, and the provider's dynamic import really returns HTTP 503. It does not stub or print the bridge diagnostic: the generated bridge writes to the browser Console.
 
-| Cache state at rejection | Upstream base `9e5c576` | PR head `873d95c` |
+| Cache state at rejection | Upstream base `9e5c576` | Initial PR head `873d95c` |
 | --- | --- | --- |
 | Same host-owned fallback retained | Bridge error | **Bridge warning**; exact cached object retained |
 | No local fallback | Bridge error | Bridge error |
@@ -56,4 +57,4 @@ MF_VITE_PLUGIN=/absolute/path/to/pr/lib/index.js node warning.mjs
 MF_VITE_PLUGIN=/absolute/path/to/base/lib/index.js node warning.mjs --expect-error
 ```
 
-Add `--live` to either command to open the two printed localhost URLs in a browser with DevTools. In the retained-cache case the patched bridge logs `Shared "repro-shared": provider from "remote" failed to load; keeping the local fallback.` Chromium's separate network error for the 503 is expected. The video above shows the original end-to-end Error and the Rspack comparison, not this controlled Warning case.
+Add `--live` to either command to open the two printed localhost URLs in a browser with DevTools. In the retained-cache case the patched bridge logs `Shared "repro-shared": provider from "remote" failed to load; keeping the local fallback.` Chromium's separate network error for the 503 is expected. The video above shows the original end-to-end Error and the Rspack comparison, not this controlled Warning case or the updated PR run.
