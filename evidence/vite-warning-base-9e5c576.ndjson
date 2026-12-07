@@ -1,0 +1,3 @@
+{"kind":"controlled-generated-bridge","chromium":"158.0.8127.0","expectedRetained":"error","variant":"upstream-base-9e5c576"}
+{"scenario":"retained","localShare":"host-v1.0.0","providerStatus":503,"bridgeLogs":[{"level":"error","message":"[Module Federation] Failed to bridge external shared module \"repro-shared\" TypeError: Failed to fetch dynamically imported module: http://127.0.0.1:43231/unavailable-provider.mjs"}],"pageErrors":[]}
+{"scenario":"empty","localShare":"no local fallback","providerStatus":503,"bridgeLogs":[{"level":"error","message":"[Module Federation] Failed to bridge external shared module \"repro-shared\" TypeError: Failed to fetch dynamically imported module: http://127.0.0.1:43231/unavailable-provider.mjs"}],"pageErrors":[]}
