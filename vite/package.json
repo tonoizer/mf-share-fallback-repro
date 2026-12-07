@@ -1,0 +1,18 @@
+{
+  "name": "mf-vite-share-fallback-repro",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "verify": "node verify.mjs"
+  },
+  "devDependencies": {
+    "@module-federation/vite": "1.25.3",
+    "@playwright/test": "1.62.0",
+    "vite": "8.2.4"
+  },
+  "overrides": {
+    "@module-federation/runtime": "2.9.6",
+    "@module-federation/runtime-core": "2.9.6"
+  }
+}

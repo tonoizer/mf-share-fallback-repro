@@ -1,0 +1,107 @@
+{
+  "versions": {
+    "rspack": "2.1.7",
+    "enhanced": "2.9.6",
+    "runtimeTools": "2.9.6",
+    "runtimeCore": "2.9.6",
+    "chromium": "158.0.8127.0"
+  },
+  "mode": "development",
+  "providerAssets": [
+    "/node_modules_shared-probe_index_js.js"
+  ],
+  "outcomes": [
+    {
+      "scenario": "healthy",
+      "rendered": true,
+      "marker": "remote 2.0.0",
+      "bootstrapError": null,
+      "responses": [
+        {
+          "path": "/mf-manifest.json",
+          "status": 200
+        },
+        {
+          "path": "/remoteEntry.js",
+          "status": 200
+        },
+        {
+          "path": "/node_modules_shared-probe_index_js.js",
+          "status": 200
+        }
+      ],
+      "requestsFailed": [],
+      "messages": [],
+      "pageErrors": []
+    },
+    {
+      "scenario": "entry-503",
+      "rendered": true,
+      "marker": "host 1.0.0",
+      "bootstrapError": null,
+      "responses": [
+        {
+          "path": "/mf-manifest.json",
+          "status": 200
+        },
+        {
+          "path": "/remoteEntry.js",
+          "status": 503
+        }
+      ],
+      "requestsFailed": [
+        {
+          "path": "/remoteEntry.js",
+          "error": "net::ERR_ABORTED"
+        }
+      ],
+      "messages": [
+        {
+          "type": "error",
+          "text": "Failed to load resource: the server responded with a status of 503 (Service Unavailable)",
+          "url": "http://127.0.0.1:46297/remoteEntry.js"
+        }
+      ],
+      "pageErrors": []
+    },
+    {
+      "scenario": "provider-503",
+      "rendered": false,
+      "marker": "not rendered",
+      "bootstrapError": "Loading chunk node_modules_shared-probe_index_js failed.\n(error: http://127.0.0.1:46297/node_modules_shared-probe_index_js.js)",
+      "responses": [
+        {
+          "path": "/mf-manifest.json",
+          "status": 200
+        },
+        {
+          "path": "/remoteEntry.js",
+          "status": 200
+        },
+        {
+          "path": "/node_modules_shared-probe_index_js.js",
+          "status": 503
+        }
+      ],
+      "requestsFailed": [
+        {
+          "path": "/node_modules_shared-probe_index_js.js",
+          "error": "net::ERR_ABORTED"
+        }
+      ],
+      "messages": [
+        {
+          "type": "error",
+          "text": "Failed to load resource: the server responded with a status of 503 (Service Unavailable)",
+          "url": "http://127.0.0.1:46297/node_modules_shared-probe_index_js.js"
+        },
+        {
+          "type": "error",
+          "text": "HOST_BOOTSTRAP_REJECTED Loading chunk node_modules_shared-probe_index_js failed.\n(error: http://127.0.0.1:46297/node_modules_shared-probe_index_js.js)",
+          "url": "http://127.0.0.1:45663/main.js"
+        }
+      ],
+      "pageErrors": []
+    }
+  ]
+}

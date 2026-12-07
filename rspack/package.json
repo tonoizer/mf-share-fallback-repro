@@ -1,0 +1,12 @@
+{
+  "name": "mf-rspack-share-fallback-repro",
+  "version": "0.0.0",
+  "private": true,
+  "scripts": { "test": "node compare.cjs" },
+  "devDependencies": {
+    "@module-federation/enhanced": "2.9.6",
+    "@module-federation/runtime-tools": "2.9.6",
+    "@rspack/core": "2.1.7",
+    "playwright": "1.62.0"
+  }
+}
